@@ -2,7 +2,7 @@
 import { $, esc } from '../shared/dom.js';
 import { AVATARS, COLORS, GAME } from '../config.js';
 import {
-  seats, hostIdx, roundText, roundsLabel, standings, verdict, pointsWord, inGame,
+  seats, hostIdx, roundText, roundsLabel, standings, verdict, pointsWord, inGame, isFinalResult,
 } from './rules.js';
 import { S, amHost } from './state.js';
 import { memeImg, showHamburger } from './ui.js';
@@ -226,8 +226,14 @@ export function renderResult(room) {
 
 export function updateResult() {
   const host = amHost();
-  $('next-round-btn').hidden = !host;
+  const final = S.room && isFinalResult(S.room);
+  const btn = $('next-round-btn');
+  btn.hidden = !host;
+  btn.textContent = final ? '🏁 Итоги игры' : '➡️ Следующий раунд';
   $('host-only-hint').hidden = host;
+  $('host-only-hint').querySelector('p').textContent = final
+    ? 'Это был последний раунд. Хост откроет итоги игры...'
+    : 'Хост запустит следующий раунд...';
 }
 
 // ── Счёт и финал ───────────────────────────────────────

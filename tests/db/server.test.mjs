@@ -116,7 +116,24 @@ test('читающий по кругу; ничья в последнем рау�
   assert.equal(d.tiebreak, true);
   await db.rpc('mg_next', { p_code: g.code, p_token: g.t[0] });
   d = await round(g, { winner: (await room(g.code)).readerIdx === 1 ? 2 : 1 });
+  assert.equal(d.phase, 'result', 'итог последнего раунда видят все');
+  assert.equal(d.tiebreak, false);
+  assert.ok(d.tableCards.every(c => Number.isInteger(c.playerIdx)), 'авторы раскрыты');
+  d = await db.rpc('mg_next', { p_code: g.code, p_token: g.t[0] });
   assert.equal(d.phase, 'end');
+});
+
+test('последний раунд: сначала итог раунда, потом финал', async () => {
+  const g = await started(3, { rounds: 3 });
+  let d;
+  for (const w of [1, 2, 1]) {
+    d = await round(g, { winner: w });
+    assert.equal(d.phase, 'result');
+    d = await db.rpc('mg_next', { p_code: g.code, p_token: g.t[0] });
+  }
+  assert.equal(d.phase, 'end');
+  assert.equal(d.currentRound, 3);
+  await rejects(db.rpc('mg_next', { p_code: g.code, p_token: g.t[0] }), /wrong_phase/);
 });
 
 test('одновременный вход: каждому своё место, лишние получают отказ', async () => {
