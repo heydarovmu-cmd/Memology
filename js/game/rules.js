@@ -67,6 +67,10 @@ export function verdict(room) {
 
 export const roundsLabel = r => (r === INFINITE ? '∞' : r);
 
+// Итог последнего раунда без ничьей: дальше — финал
+export const isFinalResult = room => room.phase === 'result' && room.rounds !== INFINITE
+  && (room.currentRound || 1) >= room.rounds && !room.tiebreak;
+
 // После ничьей играются дополнительные раунды — «РАУНД 7/5» выглядел бы странно
 export function roundText(room) {
   const r = room.currentRound || 1, total = room.rounds;

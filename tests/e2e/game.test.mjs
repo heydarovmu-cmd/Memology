@@ -55,6 +55,26 @@ test('полная партия на 3 игрока: 5 раундов, фина�
   if (leaders.length === 1) assert.match(text, new RegExp(leaders[0].name));
 }));
 
+test('последний раунд: все видят мемы и победителя, финал — по кнопке хоста', () => withGame({}, async g => {
+  const host = await g.setup(3, { rounds: 3 });
+  await g.start(host);
+  await g.playRound({ winner: () => 1 }); await g.nextRound();
+  await g.playRound({ winner: () => 2 }); await g.nextRound();
+  const res = await g.playRound({ winner: () => 1 });
+  assert.equal(res.phase, 'result', 'после последнего раунда игра не должна сразу заканчиваться');
+  for (const p of g.active()) {
+    await p.waitScreen('screen-result');
+    assert.equal(await p.page.locator('#result-all-cards .table-card').count(), 2, `${p.label}: мемы раунда`);
+    assert.match(await p.page.textContent('#result-winner-area'), /Диля/, `${p.label}: победитель раунда`);
+  }
+  assert.match(await host.page.textContent('#next-round-btn'), /Итоги игры/);
+  assert.match(await g.byIdx(1).page.textContent('#host-only-hint'), /последний раунд/);
+  await g.nextRound();
+  assert.equal(g.room().phase, 'end');
+  for (const p of g.players) await p.waitScreen('screen-end');
+  assert.match(await host.page.textContent('#winner-text'), /Диля/);
+}));
+
 test('читающий меняется по кругу и может выбрать ситуацию Б (4 игрока)', () => withGame({}, async g => {
   const host = await g.setup(4, { rounds: 5 });
   await g.start(host);
@@ -74,9 +94,8 @@ test('ничья после последнего раунда — дополни
   const plan = [1, 2, 1, 2, 0, 1];   // после 5 раундов: 1 / 2 / 2 → ничья
   let r = 0;
   for (;;) {
-    const res = await g.playRound({ winner: () => plan[r] });
+    await g.playRound({ winner: () => plan[r] });
     r++;
-    if (res.phase === 'end') break;
     if (r === 5) {
       assert.equal(g.room().tiebreak, true);
       await host.waitScreen('screen-result');
@@ -84,6 +103,7 @@ test('ничья после последнего раунда — дополни
       assert.match(note, /Ничья/);
     }
     await g.nextRound();
+    if (g.room().phase === 'end') break;
   }
   assert.equal(r, 6);
   await host.waitScreen('screen-end');

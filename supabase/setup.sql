@@ -238,6 +238,7 @@ begin
 end $$;
 
 -- Новый раунд (или конец игры). p_skip — раунд пропущен, потому что ушёл читающий.
+-- После последнего раунда игра заканчивается, если лидер один; при ничьей — доп. раунд.
 create or replace function public.mg_advance(p_code text, p_skip boolean)
 returns void language plpgsql volatile set search_path = public as $$
 declare
@@ -251,7 +252,7 @@ begin
     update rooms set data = d || '{"phase":"end","endReason":"players"}'::jsonb where code = p_code;
     return;
   end if;
-  if p_skip and v_last and mg_leaders(d) <= 1 then
+  if v_last and mg_leaders(d) <= 1 then
     update rooms set data = d || '{"phase":"end"}'::jsonb where code = p_code;
     return;
   end if;
@@ -266,7 +267,7 @@ begin
   update rooms set data = d || jsonb_build_object(
     'phase', 'reader', 'currentRound', coalesce((d->>'currentRound')::int, 1) + 1, 'readerIdx', v_reader,
     'situation', '', 'submitted', '{}'::jsonb, 'tableCards', '[]'::jsonb, 'winnerIdx', -1,
-    'tiebreak', p_skip and v_last)
+    'tiebreak', v_last)
   where code = p_code;
 end $$;
 
@@ -478,7 +479,8 @@ begin
   if v_owner is null then raise exception 'bad_card'; end if;
   v_score := coalesce((d->'players'->(v_owner::text)->>'score')::int, 0) + 1;
   d := jsonb_set(d, array['players', v_owner::text, 'score'], to_jsonb(v_score));
-  -- После голосования авторы раскрываются
+  -- После голосования авторы раскрываются. Итог раунда видят все, и после
+  -- последнего раунда тоже: к финалу переходит хост кнопкой (mg_next)
   select jsonb_agg(c || jsonb_build_object('playerIdx', (s.owners->>((o - 1)::int))::int) order by o)
   into v_table from jsonb_array_elements(d->'tableCards') with ordinality t(c, o);
   v_last := mg_last_round(d);
@@ -486,7 +488,7 @@ begin
   d := d || jsonb_build_object(
     'winnerIdx', v_owner, 'tableCards', coalesce(v_table, '[]'::jsonb),
     'tiebreak', v_last and v_tie,
-    'phase', case when v_last and not v_tie then 'end' else 'result' end);
+    'phase', 'result');
   update rooms set data = d where code = p_code;
   return d;
 end $$;
