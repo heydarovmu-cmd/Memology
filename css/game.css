@@ -376,6 +376,6 @@ input[type=text]:focus,textarea:focus{box-shadow:0 0 0 3px var(--blue-s)}
 /* ── Напоминание выбрать мем ── */
 @keyframes nudge{0%,100%{transform:translateX(0)}15%,55%{transform:translateX(-9px)}35%,75%{transform:translateX(9px)}}
 .nudge .game-col{animation:nudge .6s ease}
-.nudge .submit-row .btn-primary,.nudge .hand-hint{color:var(--accent)}
+.nudge .hand-hint{color:var(--accent);font-weight:700}
 .own-sit-dim{opacity:.35;pointer-events:none;transition:opacity .2s}
 .result .sit-rating{margin-bottom:16px}

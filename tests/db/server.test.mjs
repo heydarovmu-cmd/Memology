@@ -254,7 +254,7 @@ test('комнату нельзя менять в обход игры; стар�
   await rejects(db.query("insert into rooms (code, data) values ('HACK', '{}');", { role: 'anon' }), /permission denied/);
   assert.equal((await db.json(`select data::text from rooms where code = '${room.code}';`)).phase, 'lobby');
   assert.equal(await db.query("select count(*) from pg_proc where proname in ('patch_room', 'play_card');"), '0');
-  await rejects(db.query('select public.cleanup_old_rooms();', { role: 'anon' }), /permission denied/);
+  assert.equal(await db.query("select count(*) from pg_proc where proname = 'cleanup_old_rooms';"), '0');
   assert.equal(await db.query("select count(*) from pg_policies where tablename = 'rooms';"), '1');
 });
 
@@ -267,7 +267,7 @@ test('SQL без существующего админа выполняется 
     writeFileSync(f, sql);
     await other.query(`\\i ${f}`);
     assert.equal(await other.query('select count(*) from admins;'), '0');
-    assert.equal(await other.query('select public.mg_version();'), '3');
+    assert.equal(await other.query('select public.mg_version();'), '4');
   } finally { await other.stop(); }
 });
 
@@ -276,7 +276,7 @@ test('повторный запуск SQL ничего не ломает', async
   const f = path.join(db.dir, 'again.sql');
   writeFileSync(f, sql);
   await db.query(`\\i ${f}`);
-  assert.equal(await db.query('select public.mg_version();'), '3');
+  assert.equal(await db.query('select public.mg_version();'), '4');
   assert.equal(await db.query("select count(*) from pg_policies where tablename = 'memes';"), '1');
 });
 
@@ -364,4 +364,26 @@ test('фото вместо мема: видно автору, остальны�
   assert.equal(d.players[a].score, 1);
   await db.rpc('mg_next', { p_code: g.code, p_token: g.t[0] });
   assert.equal(await db.query(`select count(*) from room_photos where code = '${g.code}';`), '0', 'фото удалены в новом раунде');
+});
+
+test('старые комнаты, секреты и фото убираются при создании новой', async () => {
+  const old = await started(3);
+  await db.query(`insert into room_photos (id, code, owner, data) values ('ph-old', '${old.code}', 1, 'x');`);
+  await db.query(`update rooms set created_at = now() - interval '3 days' where code = '${old.code}';
+                  update room_secrets set created_at = now() - interval '3 days' where code = '${old.code}';`);
+  const fresh = await started(3);
+  await db.rpc('mg_create', { p_name: 'Новый', p_token: tok('new'), p_rounds: 5, p_max: 3 });
+  for (const t of ['rooms', 'room_secrets', 'room_photos']) {
+    assert.equal(await db.query(`select count(*) from ${t} where code = '${old.code}';`), '0', `${t}: старое удалено`);
+  }
+  assert.equal(await db.query(`select count(*) from rooms where code = '${fresh.code}';`), '1', 'свежая комната цела');
+});
+
+test('отметка «база жива» доступна по ключу игры, таблица закрыта', async () => {
+  const at = await db.query('select public.mg_ping();', { role: 'anon' });
+  assert.match(at, /^\d{4}-/);
+  assert.equal(await db.query('select count(*) from heartbeat;'), '1');
+  await db.query('select public.mg_ping();', { role: 'anon' });
+  assert.equal(await db.query('select count(*) from heartbeat;'), '1', 'одна строка, обновляется');
+  await rejects(db.query('select * from heartbeat;', { role: 'anon' }), /permission denied/);
 });

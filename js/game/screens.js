@@ -2,7 +2,7 @@
 import { $, esc } from '../shared/dom.js';
 import { AVATARS, COLORS, GAME } from '../config.js';
 import {
-  seats, hostIdx, roundText, roundsLabel, standings, verdict, pointsWord, inGame, isFinalResult, activePlayers,
+  seats, hostIdx, roundText, standings, verdict, pointsWord, inGame, isFinalResult, activePlayers,
 } from './rules.js';
 import { S, amHost } from './state.js';
 import { memeImg, showHamburger } from './ui.js';
@@ -21,7 +21,7 @@ function setSitLabel(id, room) {
 export function renderLobby(room) {
   const host = amHost();
   $('lobby-code').textContent = room.code;
-  $('lobby-rounds-label').textContent = `Игроков: ${room.maxPlayers || '?'} · Раундов: ${roundsLabel(room.rounds)}`;
+  $('lobby-rounds-label').textContent = `Игроков: ${room.maxPlayers || '?'} · Раундов: ${room.rounds}`;
   $('lobby-role-label').textContent = host ? 'ВЫ — ХОСТ' : 'ВЫ — УЧАСТНИК';
   $('lobby-title').textContent = host ? 'Комната создана!' : 'Ты в комнате!';
   $('lobby-host-controls').hidden = !host;

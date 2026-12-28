@@ -103,7 +103,7 @@ async function checkAdmin() {
     showView('setup');
     setStatus(isAdmin ? 'Нужно обновить SQL' : 'Не админ', 'error');
     $('setup-lead').innerHTML = isAdmin
-      ? 'Игра обновилась: карты теперь раздаёт сервер. Выполни обновлённый SQL — без него игра не запустится.'
+      ? 'Игра обновилась, и базе нужен новый SQL. Выполни его — без него новые возможности игры не заработают.'
       : `Ты вошёл как <strong>${esc(user?.email || '')}</strong>, но база ещё не знает, что ты админ.`;
     try { $('setup-sql').textContent = await setupSQL(user.id); } catch (e) { fail(e); }
     return;

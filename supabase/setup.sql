@@ -133,12 +133,17 @@ revoke insert, update, delete, truncate on public.rooms from anon, authenticated
 -- Функции прошлой версии писали в комнату что угодно — убрать
 drop function if exists public.patch_room(text, jsonb);
 drop function if exists public.play_card(text, text, int);
-do $$
-begin
-  if to_regprocedure('public.cleanup_old_rooms()') is not null then
-    revoke execute on function public.cleanup_old_rooms() from public, anon, authenticated;
-  end if;
-end $$;
+-- Старые комнаты теперь удаляет mg_create
+drop function if exists public.cleanup_old_rooms();
+
+-- Отметка «база жива»: её раз в день обновляет .github/workflows/keepalive.yml,
+-- чтобы бесплатный проект Supabase не засыпал без игр
+create table if not exists public.heartbeat (
+  id int primary key default 1 check (id = 1),
+  at timestamptz not null default now()
+);
+alter table public.heartbeat enable row level security;
+revoke all on public.heartbeat from anon, authenticated;
 
 create table if not exists public.room_secrets (
   code text primary key,
@@ -168,7 +173,7 @@ revoke all on public.room_photos from anon, authenticated;
 
 -- Версия серверной части: админка проверяет, что SQL выполнен
 create or replace function public.mg_version()
-returns int language sql immutable as $$ select 3 $$;
+returns int language sql immutable as $$ select 4 $$;
 
 -- ── Вспомогательные (недоступны игрокам напрямую) ──
 
@@ -197,7 +202,7 @@ $$;
 
 create or replace function public.mg_last_round(d jsonb)
 returns boolean language sql immutable as $$
-  select (d->>'rounds')::int <> 9999 and coalesce((d->>'currentRound')::int, 1) >= (d->>'rounds')::int;
+  select coalesce((d->>'currentRound')::int, 1) >= (d->>'rounds')::int;
 $$;
 
 -- Сколько активных игроков делят первое место
@@ -324,9 +329,12 @@ begin
   perform mg_check_name(p_name, p_token);
   if p_max is null or p_max not between 3 and 10 then raise exception 'bad_players'; end if;
   if p_rounds is null or p_rounds not in (3, 5, 7, 9, 11, 13, 15, 17, 19, 21) then raise exception 'bad_rounds'; end if;
+  -- Уборка: комнаты старше двух дней и всё, что от них осталось
+  delete from rooms where created_at < now() - interval '2 days';
   delete from room_secrets s
   where s.created_at < now() - interval '2 days' or not exists (select 1 from rooms r where r.code = s.code);
-  delete from room_photos where created_at < now() - interval '1 day';
+  delete from room_photos p
+  where p.created_at < now() - interval '1 day' or not exists (select 1 from rooms r where r.code = p.code);
   loop
     v_code := mg_codegen();
     exit when not exists (select 1 from rooms where code = v_code)
@@ -623,6 +631,13 @@ begin
   return (select data from rooms where code = p_code);
 end $$;
 
+create or replace function public.mg_ping()
+returns timestamptz language sql volatile security definer set search_path = public as $$
+  insert into heartbeat (id, at) values (1, now())
+  on conflict (id) do update set at = excluded.at
+  returning at;
+$$;
+
 -- Игрокам доступны только ходы; вспомогательные функции и секреты — нет
 revoke execute on function
   public.mg_codegen(), public.mg_active(jsonb), public.mg_next_after(jsonb, int),
@@ -637,5 +652,5 @@ grant execute on function
   public.mg_start(text, text), public.mg_choose(text, text, int), public.mg_play(text, text, int),
   public.mg_judge(text, text, int), public.mg_next(text, text), public.mg_leave(text, text),
   public.mg_choose_own(text, text, text), public.mg_rate(text, text, int),
-  public.mg_play_photo(text, text, text), public.mg_photo(text, text, text)
+  public.mg_play_photo(text, text, text), public.mg_photo(text, text, text), public.mg_ping()
 to anon, authenticated;
