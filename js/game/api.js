@@ -28,6 +28,11 @@ const MESSAGES = {
   bad_rounds: 'Выбери число раундов',
   already_played: 'Мем уже отправлен',
   wrong_phase: 'Игра уже ушла дальше',
+  bad_situation: 'Ситуация — от 3 до 200 символов',
+  bad_stars: 'Оценка — от 1 до 5 звёзд',
+  bad_photo: 'Фото не подошло — попробуй ещё раз',
+  photo_gone: 'Фото больше недоступно',
+  is_reader: 'Читающий в этом раунде не ходит',
 };
 
 export class ServerError extends Error {
@@ -87,6 +92,10 @@ const live = {
   judge: (code, token, pos) => rpc('mg_judge', { p_code: code, p_token: token, p_pos: pos }),
   next: (code, token) => rpc('mg_next', { p_code: code, p_token: token }),
   leave: (code, token) => rpc('mg_leave', { p_code: code, p_token: token }),
+  chooseOwn: (code, token, text) => rpc('mg_choose_own', { p_code: code, p_token: token, p_text: text }),
+  rate: (code, token, stars) => rpc('mg_rate', { p_code: code, p_token: token, p_stars: stars }),
+  playPhoto: (code, token, image) => rpc('mg_play_photo', { p_code: code, p_token: token, p_image: image }),
+  photo: (code, token, id) => rpc('mg_photo', { p_code: code, p_token: token, p_id: id }),
 
   subscribe(code, onRoom) {
     const ch = sb()

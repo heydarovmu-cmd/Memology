@@ -330,3 +330,45 @@ input[type=text]:focus,textarea:focus{box-shadow:0 0 0 3px var(--blue-s)}
 .player-slot.empty .slot-name{color:var(--muted);font-weight:400}
 .seat-pts{opacity:.6}
 .tc-img{height:90px;width:100%;object-fit:cover;display:block}
+
+/* ── Кнопка меню не закрывает плашки раунда (на телефоне) ── */
+@media (max-width:760px){
+  .screen-top .badges{padding-left:50px;min-height:44px;margin-top:-6px;gap:6px}
+  .screen-top .badges .round-badge,.screen-top .badges .phase-badge{font-size:.88rem;padding:3px 8px;letter-spacing:0}
+  #screen-reader .reader-title{padding:0 46px}
+}
+
+/* ── Своя ситуация читающего ── */
+.own-sit-open{margin-top:16px}
+.own-sit-form{margin-top:16px;text-align:left;background:#fff;border:2.5px solid var(--ink);border-radius:var(--sk1);padding:14px}
+.own-sit-form[hidden]{display:none}
+.own-sit-label{display:block;font-family:var(--hand);color:var(--accent);font-size:1rem;margin-bottom:8px}
+.own-sit-form textarea{width:100%;font-size:1rem;line-height:1.45;resize:none}
+.own-sit-count{color:var(--muted);font-size:.72rem;text-align:right;margin:4px 2px 10px}
+.own-sit-actions{display:flex;gap:10px;justify-content:space-between}
+.own-sit-actions .btn{flex:1;justify-content:center}
+
+/* ── Оценка своей ситуации ── */
+.sit-rating{margin:16px auto 0;max-width:420px;background:#fff;border:2.5px solid var(--ink);border-radius:var(--sk2);padding:12px 14px;text-align:center}
+.sit-rating[hidden]{display:none}
+.sr-kicker{font-family:var(--hand);color:var(--accent);font-size:.95rem}
+.sr-text{font-size:.9rem;line-height:1.45;margin:4px 0 8px}
+.sr-stars{display:flex;justify-content:center;gap:4px}
+.sr-star{background:none;border:none;font-size:2rem;line-height:1;cursor:pointer;color:#D0D4E2;padding:2px 3px;transition:transform .12s,color .12s}
+.sr-star.on{color:#F5B301}
+.sr-star:active{transform:scale(1.25)}
+.sr-avg{color:var(--muted);font-size:.8rem;margin-top:6px}
+.sr-avg strong{color:var(--ink)}
+
+/* ── Фото вместо мема ── */
+.submit-row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.hand-card.photo-card{position:relative}
+.hand-card.photo-card::after{content:'📷';position:absolute;top:4px;left:4px;font-size:.9rem;background:#fff;border:1.5px solid var(--ink);border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center}
+.photo-busy{opacity:.6;pointer-events:none}
+
+/* ── Напоминание выбрать мем ── */
+@keyframes nudge{0%,100%{transform:translateX(0)}15%,55%{transform:translateX(-9px)}35%,75%{transform:translateX(9px)}}
+.nudge .game-col{animation:nudge .6s ease}
+.nudge .submit-row .btn-primary,.nudge .hand-hint{color:var(--accent)}
+.own-sit-dim{opacity:.35;pointer-events:none;transition:opacity .2s}
+.result .sit-rating{margin-bottom:16px}

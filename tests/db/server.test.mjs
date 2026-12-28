@@ -267,7 +267,7 @@ test('SQL без существующего админа выполняется 
     writeFileSync(f, sql);
     await other.query(`\\i ${f}`);
     assert.equal(await other.query('select count(*) from admins;'), '0');
-    assert.equal(await other.query('select public.mg_version();'), '2');
+    assert.equal(await other.query('select public.mg_version();'), '3');
   } finally { await other.stop(); }
 });
 
@@ -276,7 +276,7 @@ test('повторный запуск SQL ничего не ломает', async
   const f = path.join(db.dir, 'again.sql');
   writeFileSync(f, sql);
   await db.query(`\\i ${f}`);
-  assert.equal(await db.query('select public.mg_version();'), '2');
+  assert.equal(await db.query('select public.mg_version();'), '3');
   assert.equal(await db.query("select count(*) from pg_policies where tablename = 'memes';"), '1');
 });
 
@@ -290,4 +290,78 @@ test('новая комната не занимает код существую�
   const made = JSON.parse(out.split('\n').pop());
   assert.notEqual(made.code, code);
   assert.equal((await room(code)).phase, 'lobby');
+});
+
+// ── Своя ситуация, оценки, фото ─────────────────────────
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+test('своя ситуация читающего и оценка звёздами', async () => {
+  const g = await started(4);
+  const d0 = await room(g.code);
+  const r = d0.readerIdx;
+  const other = [0, 1, 2, 3].filter(i => i !== r);
+  await rejects(db.rpc('mg_choose_own', { p_code: g.code, p_token: g.t[other[0]], p_text: 'Когда…' }), /not_reader/);
+  for (const bad of ['', '  ab ', 'x'.repeat(201)]) {
+    await rejects(db.rpc('mg_choose_own', { p_code: g.code, p_token: g.t[r], p_text: bad }), /bad_situation/);
+  }
+  let d = await db.rpc('mg_choose_own', { p_code: g.code, p_token: g.t[r], p_text: '  Когда   кот\nсъел пиццу ' });
+  assert.equal(d.phase, 'picking');
+  assert.equal(d.situation, 'Когда кот съел пиццу');
+  assert.equal(d.ownSit, true);
+  // До розыгрыша оценивать нельзя
+  await rejects(db.rpc('mg_rate', { p_code: g.code, p_token: g.t[other[0]], p_stars: 5 }), /wrong_phase/);
+  for (const i of other) await db.rpc('mg_play', { p_code: g.code, p_token: g.t[i], p_index: 0 });
+  assert.equal((await room(g.code)).phase, 'judging');
+  d = await db.rpc('mg_rate', { p_code: g.code, p_token: g.t[other[0]], p_stars: 4 });
+  d = await db.rpc('mg_rate', { p_code: g.code, p_token: g.t[other[0]], p_stars: 5 });   // можно передумать
+  await rejects(db.rpc('mg_rate', { p_code: g.code, p_token: g.t[r], p_stars: 5 }), /is_reader/);
+  for (const s of [0, 6]) await rejects(db.rpc('mg_rate', { p_code: g.code, p_token: g.t[other[1]], p_stars: s }), /bad_stars/);
+  await db.rpc('mg_judge', { p_code: g.code, p_token: g.t[r], p_pos: 0 });
+  d = await db.rpc('mg_rate', { p_code: g.code, p_token: g.t[other[1]], p_stars: 3 });
+  assert.deepEqual(d.ratings, { [other[0]]: 5, [other[1]]: 3 });
+  // Оценки не влияют на очки
+  const scores = Object.values(d.players).map(p => p.score).reduce((a, b) => a + b, 0);
+  assert.equal(scores, 1);
+  // Следующий раунд — обычные ситуации, оценки сброшены
+  d = await db.rpc('mg_next', { p_code: g.code, p_token: g.t[0] });
+  assert.equal(d.ownSit, false);
+  assert.deepEqual(d.ratings, {});
+  d = await round(g);
+  assert.equal(d.ownSit, false);
+  await rejects(db.rpc('mg_rate', { p_code: g.code, p_token: g.t[0] === g.t[d.readerIdx] ? g.t[1] : g.t[0], p_stars: 5 }), /wrong_phase/);
+});
+
+test('фото вместо мема: видно автору, остальным — только на столе; рука не тратится', async () => {
+  const g = await started(3);
+  const d0 = await room(g.code);
+  const r = d0.readerIdx;
+  const [a, b] = [0, 1, 2].filter(i => i !== r);
+  await db.rpc('mg_choose', { p_code: g.code, p_token: g.t[r], p_half: 0 });
+  for (const bad of ['hello', 'data:text/html;base64,PGI+', 'data:image/png;base64,' + 'A'.repeat(400000), 'data:image/png;base64,ab"c']) {
+    await rejects(db.rpc('mg_play_photo', { p_code: g.code, p_token: g.t[a], p_image: bad }), /bad_photo/);
+  }
+  const handBefore = (await secrets(g.code)).hands[a].map(c => c.id);
+  const deckBefore = (await room(g.code)).deckCount;
+  let d = await db.rpc('mg_play_photo', { p_code: g.code, p_token: g.t[a], p_image: PNG });
+  assert.equal(d.submitted[a], true);
+  assert.equal(d.deckCount, deckBefore, 'колода не тронута');
+  assert.deepEqual((await secrets(g.code)).hands[a].map(c => c.id), handBefore, 'рука не тронута');
+  await rejects(db.rpc('mg_play_photo', { p_code: g.code, p_token: g.t[a], p_image: PNG }), /already_played/);
+  const id = (await secrets(g.code)).plays[a].id;
+  assert.equal((await db.rpc('mg_photo', { p_code: g.code, p_token: g.t[a], p_id: id })).data, PNG, 'автор видит своё фото');
+  await rejects(db.rpc('mg_photo', { p_code: g.code, p_token: g.t[b], p_id: id }), /photo_gone/);   // ещё не на столе
+  await rejects(db.rpc('mg_photo', { p_code: g.code, p_token: 'x'.repeat(24), p_id: id }), /not_in_room/);
+  assert.equal(await db.query('select count(*) from room_photos;', { role: 'anon' }).catch(e => e.message).then(String).then(s => /permission denied/.test(s)), true);
+  await rejects(db.rpc('mg_play_photo', { p_code: g.code, p_token: g.t[r], p_image: PNG }), /is_reader/);
+  d = await db.rpc('mg_play', { p_code: g.code, p_token: g.t[b], p_index: 0 });
+  assert.equal(d.phase, 'judging');
+  const card = d.tableCards.find(c => c.id === id);
+  assert.ok(card?.photo, 'фото на столе');
+  assert.ok(!JSON.stringify(d).includes('base64'), 'в комнате нет самой картинки');
+  assert.equal((await db.rpc('mg_photo', { p_code: g.code, p_token: g.t[b], p_id: id })).data, PNG);
+  d = await db.rpc('mg_judge', { p_code: g.code, p_token: g.t[r], p_pos: d.tableCards.indexOf(card) });
+  assert.equal(d.winnerIdx, a);
+  assert.equal(d.players[a].score, 1);
+  await db.rpc('mg_next', { p_code: g.code, p_token: g.t[0] });
+  assert.equal(await db.query(`select count(*) from room_photos where code = '${g.code}';`), '0', 'фото удалены в новом раунде');
 });

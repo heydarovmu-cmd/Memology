@@ -18,7 +18,8 @@ export const S = {
   screenKey: '',
   shownSits: null,
   flipped: false,
-  selectedHand: null,
+  selectedHand: null,  // номер карты в руке или 'photo'
+  photoDraft: null,    // снятое фото (data URL), пока не отправлено
   judgeCards: [],
   judgeSelected: null,
   judgeRevealed: false,
@@ -32,7 +33,7 @@ export const amReader = () => !!S.room && S.room.readerIdx === S.myIdx;
 export function resetRoomState() {
   Object.assign(S, {
     roomCode: '', room: null, view: null, myIdx: -1, screenKey: '',
-    shownSits: null, flipped: false, selectedHand: null,
+    shownSits: null, flipped: false, selectedHand: null, photoDraft: null,
     judgeCards: [], judgeSelected: null, judgeRevealed: false,
   });
 }

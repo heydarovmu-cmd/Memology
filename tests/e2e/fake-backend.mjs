@@ -52,7 +52,7 @@ export class FakeBackend {
     // Supabase Auth и права для админки
     this.users = [{ id: '0b6c1d2e-3f40-4a5b-8c6d-7e8f9a0b1c2d', email: 'admin@memology.test', password: 'secret123' }];
     this.secured = opts.secured ?? true;
-    this.sqlVersion = opts.sqlVersion ?? 2;
+    this.sqlVersion = opts.sqlVersion ?? 3;
     this.admins = new Set(opts.admins || []);
     this.tokens = new Map();
     this.refresh = new Map();

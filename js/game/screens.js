@@ -2,7 +2,7 @@
 import { $, esc } from '../shared/dom.js';
 import { AVATARS, COLORS, GAME } from '../config.js';
 import {
-  seats, hostIdx, roundText, roundsLabel, standings, verdict, pointsWord, inGame, isFinalResult,
+  seats, hostIdx, roundText, roundsLabel, standings, verdict, pointsWord, inGame, isFinalResult, activePlayers,
 } from './rules.js';
 import { S, amHost } from './state.js';
 import { memeImg, showHamburger } from './ui.js';
@@ -10,6 +10,12 @@ import { memeImg, showHamburger } from './ui.js';
 const avatar = idx => AVATARS[idx % AVATARS.length];
 const color = idx => COLORS[idx % COLORS.length];
 const nameOf = (room, idx, fallback = 'Читающий') => room.players?.[idx]?.name || fallback;
+
+// Подпись над ситуацией: своя ситуация читающего — с его именем
+function setSitLabel(id, room) {
+  const el = $(id);
+  if (el) el.textContent = room.ownSit ? `✍️ Своя ситуация — ${nameOf(room, room.readerIdx)}` : '📋 Ситуация раунда';
+}
 
 // ── Лобби ──────────────────────────────────────────────
 export function renderLobby(room) {
@@ -88,6 +94,9 @@ export function renderReader(room) {
   S.flipped = false;
   $('reader-round-badge').textContent = roundText(room);
   $('reader-hint').textContent = '💡 Нажми на перевёрнутую — карточка развернётся';
+  closeOwnSit();
+  $('own-sit-text').value = '';
+  updateOwnSitCount();
   const card = $('dual-card');
   card.classList.remove('flipped');
   card.innerHTML = `
@@ -102,6 +111,25 @@ export function renderReader(room) {
       <div class="sit-text">${esc(sits[1] ?? sits[0])}</div>
       <div class="sit-label">Ситуация Б</div>
     </div>`;
+}
+
+export function openOwnSit() {
+  $('own-sit-form').hidden = false;
+  $('own-sit-open').hidden = true;
+  $('dual-card').classList.add('own-sit-dim');
+  $('own-sit-text').focus();
+}
+
+export function closeOwnSit() {
+  $('own-sit-form').hidden = true;
+  $('own-sit-open').hidden = false;
+  $('dual-card').classList.remove('own-sit-dim');
+}
+
+export function updateOwnSitCount() {
+  const n = $('own-sit-text').value.trim().length;
+  $('own-sit-count').textContent = `${$('own-sit-text').value.length} / 200`;
+  $('own-sit-go').disabled = n < 3;
 }
 
 export function flipReaderCard() {
@@ -129,12 +157,28 @@ export function renderPick(room) {
   S.selectedHand = null;
   $('pick-round-badge').textContent = roundText(room);
   $('pick-sit-text').textContent = room.situation || '—';
+  setSitLabel('pick-sit-label', room);
   $('submit-btn').disabled = true;
+  S.photoDraft = null;
+  $('photo-btn').classList.remove('photo-busy');
   $('pick-hand').innerHTML = hand.map((m, i) => `
     <div class="hand-card" id="hc-${i}" data-action="openHandCard" data-index="${i}">
       ${memeImg(m, 78)}
     </div>`).join('');
   updatePick(room);
+}
+
+// Снятое фото встаёт в руку отдельной карточкой
+export function showPhotoCard(dataUrl) {
+  let card = $('hc-photo');
+  if (!card) {
+    card = document.createElement('div');
+    card.className = 'hand-card photo-card';
+    card.id = 'hc-photo';
+    card.dataset.action = 'openPhotoCard';
+    $('pick-hand').prepend(card);
+  }
+  card.innerHTML = memeImg({ image_url: dataUrl }, 78);
 }
 
 export function updatePick(room) {
@@ -146,12 +190,16 @@ export function updatePick(room) {
 }
 
 export function markHandSelection(i) {
-  document.querySelectorAll('#pick-hand .hand-card').forEach((c, idx) => c.classList.toggle('selected-hand', idx === i));
+  document.querySelectorAll('#pick-hand .hand-card').forEach(c => {
+    const mine = i === 'photo' ? c.id === 'hc-photo' : c.id === `hc-${i}`;
+    c.classList.toggle('selected-hand', mine);
+  });
 }
 
 export function renderWaitingOthers(room) {
   $('waiting-round-badge').textContent = roundText(room);
   $('waiting-sit-text2').textContent = room.situation || '—';
+  setSitLabel('waiting-sit-label2', room);
   renderPokerTable('poker-table-waiting', room);
 }
 
@@ -170,6 +218,7 @@ export function renderJudge(room, revealed) {
   S.judgeRevealed = revealed;
   $('judge-round-badge').textContent = roundText(room);
   $('judge-sit-text').textContent = room.situation || '—';
+  setSitLabel('judge-sit-label', room);
   const btn = $('judge-confirm-btn');
   if (!revealed) {
     $('judge-instruction').textContent = '🔀 Мемы перемешаны анонимно — нажми чтобы раскрыть!';
@@ -193,6 +242,30 @@ export function markJudgeSelection(i) {
 
 export function renderWaitingJudge(room) {
   $('waiting-judge-text').textContent = `${nameOf(room, room.readerIdx)} выбирает лучший мем...`;
+  renderRating('wj-rating', room);
+}
+
+// ── Оценка своей ситуации (только для интереса, в очки не идёт) ──
+export function renderRating(id, room) {
+  const box = $(id);
+  if (!box) return;
+  box.hidden = !room.ownSit;
+  if (!room.ownSit) { box.innerHTML = ''; return; }
+  const ratings = Object.values(room.ratings || {}).map(Number);
+  const avg = ratings.length ? ratings.reduce((a, b) => a + b, 0) / ratings.length : 0;
+  const voters = Math.max(0, activePlayers(room).length - 1);
+  const isReader = room.readerIdx === S.myIdx;
+  const mine = Number(room.ratings?.[S.myIdx] || 0);
+  const summary = ratings.length
+    ? `Оценка: <strong>★ ${avg.toFixed(1).replace('.', ',')}</strong> · ${ratings.length} из ${voters}`
+    : (isReader ? 'Игроки ещё оценивают твою ситуацию' : 'Ещё никто не оценил');
+  const stars = isReader ? '' : `<div class="sr-stars" role="group" aria-label="Оценка ситуации">${[1, 2, 3, 4, 5].map(n =>
+    `<button class="sr-star${n <= mine ? ' on' : ''}" data-action="rateSit" data-stars="${n}" aria-label="${n} из 5">★</button>`).join('')}</div>`;
+  box.innerHTML = `
+    <div class="sr-kicker">${isReader ? '✍️ Твоя ситуация' : `✍️ Оцени ситуацию — ${esc(nameOf(room, room.readerIdx))}`}</div>
+    <div class="sr-text">«${esc(room.situation || '')}»</div>
+    ${stars}
+    <div class="sr-avg">${summary}</div>`;
 }
 
 // ── Итог раунда ────────────────────────────────────────
@@ -225,6 +298,7 @@ export function renderResult(room) {
 }
 
 export function updateResult() {
+  if (S.room) renderRating('result-rating', S.room);
   const host = amHost();
   const final = S.room && isFinalResult(S.room);
   const btn = $('next-round-btn');

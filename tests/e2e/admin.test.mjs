@@ -148,7 +148,7 @@ test('админ видит просьбу обновить SQL, если сер
     await p.page.waitForSelector('#auth-setup:not([hidden])');
     assert.match(await p.page.textContent('#setup-lead'), /обнов/i);
     assert.match(await p.page.textContent('#setup-sql'), new RegExp(ADMIN.id));
-    g.backend.sqlVersion = 2;
+    g.backend.sqlVersion = 3;
     await p.page.click('[data-action="checkAdmin"]');
     await p.page.waitForSelector('#admin-content:not([hidden])');
   } finally { await g.close(); }
