@@ -66,6 +66,7 @@ export function startPreview() {
   useBackend({
     sendSuggestion: noop, fetchRoom: noop, create: noop, join: noop, view: noop, start: noop,
     choose: noop, play: noop, judge: noop, next: noop, leave: noop,
+    chooseOwn: noop, rate: noop, playPhoto: noop, photo: noop,
     subscribe: () => () => {},
   });
   S.myName = 'Агшин';

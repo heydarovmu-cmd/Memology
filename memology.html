@@ -150,6 +150,16 @@
     <p class="reader-hint-top">Зачитай обе ситуации вслух.<br>Нажми на ту, которую выбираешь.</p>
     <div class="dual-card" id="dual-card"></div>
     <p class="reader-hint" id="reader-hint">💡 Нажми на перевёрнутую — карточка развернётся</p>
+    <button class="btn btn-secondary own-sit-open" id="own-sit-open" data-action="ownSitOpen">✍️ Разыграть свою ситуацию</button>
+    <div class="own-sit-form" id="own-sit-form" hidden>
+      <label class="own-sit-label" for="own-sit-text">✍️ Твоя ситуация</label>
+      <textarea id="own-sit-text" maxlength="200" rows="3" placeholder="Когда…"></textarea>
+      <div class="own-sit-count" id="own-sit-count">0 / 200</div>
+      <div class="own-sit-actions">
+        <button class="btn btn-secondary" data-action="ownSitClose">Назад</button>
+        <button class="btn btn-primary" id="own-sit-go" data-action="ownSitSubmit" disabled>🎤 Разыграть</button>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -171,15 +181,17 @@
       <div class="round-badge" id="deck-badge" title="Осталось в колоде">🂠 —</div>
     </div>
     <div class="sit-display">
-      <div class="sit-display-label">📋 Ситуация раунда</div>
+      <div class="sit-display-label" id="pick-sit-label">📋 Ситуация раунда</div>
       <div class="sit-display-text" id="pick-sit-text">—</div>
     </div>
     <div class="poker-table-wrap"><div class="poker-table" id="poker-table"></div></div>
     <p class="hand-hint">🃏 Твои карты — нажми, чтобы рассмотреть:</p>
     <div class="hand-area" id="pick-hand"></div>
     <div class="submit-row">
+      <button class="btn btn-secondary" id="photo-btn" data-action="takePhoto">📷 Сделать фото</button>
       <button class="btn btn-primary" id="submit-btn" data-action="submitMeme" disabled>✅ Отправить мем</button>
     </div>
+    <input type="file" id="photo-input" accept="image/*" capture="environment" hidden>
   </div>
 </section>
 
@@ -191,7 +203,7 @@
       <div class="phase-badge phase-sent">МЕМ ОТПРАВЛЕН ✅</div>
     </div>
     <div class="sit-display">
-      <div class="sit-display-label">📋 Ситуация раунда</div>
+      <div class="sit-display-label" id="waiting-sit-label2">📋 Ситуация раунда</div>
       <div class="sit-display-text" id="waiting-sit-text2">—</div>
     </div>
     <div class="poker-table-wrap"><div class="poker-table" id="poker-table-waiting"></div></div>
@@ -223,7 +235,7 @@
       <div class="phase-badge phase-reader">ГОЛОСОВАНИЕ</div>
     </div>
     <div class="sit-display">
-      <div class="sit-display-label">📋 Ситуация раунда</div>
+      <div class="sit-display-label" id="judge-sit-label">📋 Ситуация раунда</div>
       <div class="sit-display-text" id="judge-sit-text">—</div>
     </div>
     <p class="judge-instruction" id="judge-instruction">Нажми чтобы раскрыть мемы!</p>
@@ -240,6 +252,7 @@
     <div class="wait-emoji pulsing">🤔</div>
     <h2>Голосование...</h2>
     <p id="waiting-judge-text">Читающий выбирает лучший мем</p>
+    <div class="sit-rating" id="wj-rating" hidden></div>
   </div>
 </section>
 
@@ -249,6 +262,7 @@
     <div class="result-kicker">🏆 Итог раунда</div>
     <div class="result-winner-area" id="result-winner-area"></div>
     <div class="table-grid result-cards" id="result-all-cards"></div>
+    <div class="sit-rating" id="result-rating" hidden></div>
     <div class="tiebreak-note" id="tiebreak-note" hidden></div>
     <div class="result-actions">
       <button class="btn btn-secondary" data-action="showScores">📊 Счёт</button>

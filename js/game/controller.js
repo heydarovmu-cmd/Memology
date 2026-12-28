@@ -8,9 +8,10 @@ import { deviceToken, saveSession, loadSession, clearSession } from './storage.j
 import { connect, disconnect, receive, onRoom } from './sync.js';
 import {
   showScreen, ensureScreen, activeScreen, openModal, closeModal, showHamburger, hideHamburger,
-  closeMenu, openMeme, spawnConfetti, scaleTagline,
+  closeMenu, openMeme, spawnConfetti, scaleTagline, startNudge,
 } from './ui.js';
 import * as V from './screens.js';
+import { compressPhoto } from './photo.js';
 
 const say = e => toast(e.message, 3500);
 let leaving = false;
@@ -162,11 +163,12 @@ function render(room) {
       } else {
         if (!viewReady) return;
         ensureScreen('screen-pick', k('pick'), () => V.renderPick(room), () => V.updatePick(room));
+        startNudge(k('pick'));   // каждые 10 с напоминать, пока мем не отправлен
       }
       break;
     case 'judging':
       if (isReader) ensureScreen('screen-judge', k('judge'), () => V.renderJudge(room, false));
-      else ensureScreen('screen-waiting-judge', k('waiting-judge'), () => V.renderWaitingJudge(room));
+      else ensureScreen('screen-waiting-judge', k('waiting-judge'), () => V.renderWaitingJudge(room), () => V.renderRating('wj-rating', room));
       break;
     case 'result':
       ensureScreen('screen-result', k('result'), () => V.renderResult(room), V.updateResult);
@@ -205,6 +207,73 @@ async function readerChoose(half) {
   });
 }
 
+// ── Своя ситуация читающего ──
+export function ownSitOpen() {
+  if (S.room?.phase === 'reader' && amReader()) V.openOwnSit();
+}
+export function ownSitClose() { V.closeOwnSit(); }
+export function ownSitInput() { V.updateOwnSitCount(); }
+
+export async function ownSitSubmit() {
+  const text = $('own-sit-text').value.trim();
+  if (S.room?.phase !== 'reader' || !amReader() || text.length < 3) return;
+  const btn = $('own-sit-go');
+  btn.disabled = true;
+  await once('choose', async () => {
+    try { await act((code, token) => api.chooseOwn(code, token, text)); }
+    catch (e) { say(e); btn.disabled = false; }
+  });
+}
+
+// Оценка своей ситуации — можно передумать до следующего раунда
+export async function rateSit(el) {
+  const stars = Number(el.dataset.stars);
+  const room = S.room;
+  if (!room?.ownSit || !['judging', 'result'].includes(room.phase) || amReader()) return;
+  el.parentElement.querySelectorAll('.sr-star').forEach((b, i) => b.classList.toggle('on', i < stars));
+  try { await act((code, token) => api.rate(code, token, stars)); }
+  catch (e) { say(e); }
+}
+
+// ── Фото вместо мема ──
+export function takePhoto() {
+  const room = S.room;
+  if (room?.phase !== 'picking' || amReader() || room.submitted?.[S.myIdx]) return;
+  const input = $('photo-input');
+  input.value = '';
+  input.click();
+}
+
+export async function photoPicked(input) {
+  const file = input.files?.[0];
+  if (!file) return;
+  const btn = $('photo-btn');
+  btn.classList.add('photo-busy');
+  try {
+    const dataUrl = await compressPhoto(file);
+    if (S.room?.phase !== 'picking') return;
+    openMeme({ image_url: dataUrl }, { label: '✅ Выбрать это фото', fn: () => selectPhoto(dataUrl) },
+      'Фото уйдёт на стол вместо мема');
+  } catch (e) {
+    toast('Не удалось обработать фото: ' + e.message, 3500);
+  } finally {
+    btn.classList.remove('photo-busy');
+  }
+}
+
+function selectPhoto(dataUrl) {
+  S.photoDraft = dataUrl;
+  V.showPhotoCard(dataUrl);
+  selectCard('photo');
+}
+
+export function openPhotoCard() {
+  if (!S.photoDraft) return;
+  const dataUrl = S.photoDraft;
+  openMeme({ image_url: dataUrl }, { label: '✅ Выбрать это фото', fn: () => selectCard('photo') },
+    'Фото уйдёт на стол вместо мема');
+}
+
 // Мем сначала открывается целиком — выбрать вслепую по мелкой превьюшке нельзя
 export function openHandCard(el) {
   const i = Number(el.dataset.index);
@@ -227,9 +296,13 @@ export async function submitMeme() {
   if (i == null || room?.phase !== 'picking' || room.submitted?.[S.myIdx]) return;
   const btn = $('submit-btn');
   btn.disabled = true;
+  const photo = i === 'photo' ? S.photoDraft : null;
+  if (i === 'photo' && !photo) { btn.disabled = false; return; }
   await once('submit', async () => {
-    try { await act((code, token) => api.play(code, token, i)); }
-    catch (e) { say(e); btn.disabled = false; }
+    try {
+      await act((code, token) => (photo ? api.playPhoto(code, token, photo) : api.play(code, token, i)));
+      S.photoDraft = null;
+    } catch (e) { say(e); btn.disabled = false; }
   });
 }
 

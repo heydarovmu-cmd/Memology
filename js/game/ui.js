@@ -1,7 +1,8 @@
 // Общие элементы интерфейса: экраны, окна, меню, просмотр мема.
 import { $, esc } from '../shared/dom.js';
-import { imageUrl } from './api.js';
+import { api, imageUrl } from './api.js';
 import { S } from './state.js';
+import { deviceToken } from './storage.js';
 
 const NO_MENU = ['screen-welcome', 'screen-create', 'screen-join'];
 
@@ -9,6 +10,7 @@ export const activeScreen = () => document.querySelector('.screen.active')?.id;
 
 export function showScreen(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id));
+  if (id !== 'screen-pick') stopNudge();
   if (NO_MENU.includes(id)) { hideHamburger(); S.screenKey = ''; }
 }
 
@@ -46,17 +48,56 @@ export function closeMenu() {
 }
 
 // ── Мемы ──────────────────────────────────────────────
-// Название мема — служебное (часто это имя файла), игрокам его не показываем
+// Название мема — служебное (часто это имя файла), игрокам его не показываем.
+// Фото с камеры приходит отдельно (mg_photo): сначала заглушка, потом картинка.
+const PHOTO_WAIT = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="90"><rect width="120" height="90" fill="#EEF0F7"/>' +
+  '<text x="60" y="55" font-size="30" text-anchor="middle">📷</text></svg>');
+
 export function memeImg(m, h = 90) {
   if (!m) return '';
-  return `<img class="meme-img" src="${esc(imageUrl(m))}" alt="Мем" style="height:${h}px;width:100%;object-fit:cover;display:block">`;
+  const src = m.photo ? `src="${PHOTO_WAIT}" data-photo="${esc(m.id)}"` : `src="${esc(imageUrl(m))}"`;
+  return `<img class="meme-img" ${src} alt="${m.photo ? 'Фото' : 'Мем'}" style="height:${h}px;width:100%;object-fit:cover;display:block">`;
 }
+
+const photos = new Map();   // id -> Promise<data URL>
+function photoSrc(id) {
+  if (!photos.has(id)) {
+    const p = api.photo(S.roomCode, deviceToken(), id).then(r => r.data);
+    p.catch(() => photos.delete(id));   // не вышло — попробуем при следующей отрисовке
+    photos.set(id, p);
+  }
+  return photos.get(id);
+}
+
+export function hydratePhotos(root = document) {
+  root.querySelectorAll?.('img[data-photo]:not([data-ready])').forEach(img => {
+    img.dataset.ready = '1';
+    const id = img.dataset.photo;
+    photoSrc(id).then(src => { if (img.dataset.photo === id) img.src = src; })
+      .catch(() => { delete img.dataset.ready; });
+  });
+}
+
+// Фото подгружаются сами, где бы ни появилась карточка
+new MutationObserver(list => {
+  for (const r of list) r.addedNodes.forEach(n => { if (n.nodeType === 1) hydratePhotos(n.parentNode || n); });
+}).observe(document.documentElement, { childList: true, subtree: true });
 
 // Просмотр мема целиком. action — необязательная кнопка {label, fn}
 let lbAction = null;
 export function openMeme(m, action, sub) {
   if (!m) return;
-  $('lb-img').src = imageUrl(m);
+  const lb = $('lb-img');
+  delete lb.dataset.ready;
+  if (m.photo) {
+    lb.dataset.photo = m.id;
+    lb.src = PHOTO_WAIT;
+    hydratePhotos(lb.parentNode);
+  } else {
+    delete lb.dataset.photo;
+    lb.src = imageUrl(m);
+  }
   $('lb-sub').textContent = sub || '';
   lbAction = action || null;
   $('lb-acts').innerHTML = action
@@ -68,7 +109,52 @@ export function openMeme(m, action, sub) {
 
 export function closeLb() {
   $('lb').classList.remove('open');
-  $('lb-img').removeAttribute('src');
+  const lb = $('lb-img');
+  lb.removeAttribute('src');
+  delete lb.dataset.photo;
+  delete lb.dataset.ready;
+}
+
+// ── Напоминание: мем ещё не выбран ─────────────────────
+// Каждые 10 секунд: вибрация (Android), лёгкий отклик на iPhone, где он
+// разрешён, и встряска экрана — видно на любом телефоне.
+const NUDGE_MS = 10_000;
+let nudge = { key: '', timer: 0 };
+
+export function startNudge(key) {
+  if (nudge.key === key) return;
+  stopNudge();
+  nudge = { key, timer: setInterval(buzz, NUDGE_MS) };
+}
+
+export function stopNudge() {
+  clearInterval(nudge.timer);
+  nudge = { key: '', timer: 0 };
+}
+
+let haptic = null;
+function iosHaptic() {
+  // Safari на iPhone не умеет navigator.vibrate; у переключателя <input switch>
+  // есть системный отклик. Без нажатия пользователя iOS может его не дать.
+  if (!haptic) {
+    haptic = document.createElement('label');
+    haptic.style.cssText = 'position:fixed;left:-99px;top:0;opacity:0;pointer-events:none';
+    haptic.innerHTML = '<input type="checkbox" switch tabindex="-1" aria-hidden="true">';
+    document.body.appendChild(haptic);
+  }
+  haptic.click();
+}
+
+function buzz() {
+  if (activeScreen() !== 'screen-pick') return stopNudge();
+  try {
+    if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]);
+    else iosHaptic();
+  } catch { /* вибрация недоступна */ }
+  const s = $('screen-pick');
+  s.classList.remove('nudge');
+  void s.offsetWidth;   // перезапуск анимации
+  s.classList.add('nudge');
 }
 
 export function lbGo() {

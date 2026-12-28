@@ -154,9 +154,21 @@ create table if not exists public.room_secrets (
 alter table public.room_secrets enable row level security;
 revoke all on public.room_secrets from anon, authenticated;
 
+-- Фото с камеры, сыгранные вместо мема. Удаляются в начале следующего раунда
+create table if not exists public.room_photos (
+  id text primary key,
+  code text not null,
+  owner int not null,
+  data text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists room_photos_code on public.room_photos (code);
+alter table public.room_photos enable row level security;
+revoke all on public.room_photos from anon, authenticated;
+
 -- Версия серверной части: админка проверяет, что SQL выполнен
 create or replace function public.mg_version()
-returns int language sql immutable as $$ select 2 $$;
+returns int language sql immutable as $$ select 3 $$;
 
 -- ── Вспомогательные (недоступны игрокам напрямую) ──
 
@@ -264,10 +276,11 @@ begin
   end if;
   v_sits := mg_pick_sits(s.used);
   update room_secrets set sits = v_sits, used = used || v_sits, plays = '{}', owners = '[]' where code = p_code;
+  delete from room_photos where code = p_code;
   update rooms set data = d || jsonb_build_object(
     'phase', 'reader', 'currentRound', coalesce((d->>'currentRound')::int, 1) + 1, 'readerIdx', v_reader,
     'situation', '', 'submitted', '{}'::jsonb, 'tableCards', '[]'::jsonb, 'winnerIdx', -1,
-    'tiebreak', v_last)
+    'tiebreak', v_last, 'ownSit', false, 'ratings', '{}'::jsonb)
   where code = p_code;
 end $$;
 
@@ -313,6 +326,7 @@ begin
   if p_rounds is null or p_rounds not in (3, 5, 7, 9, 11, 13, 15, 17, 19, 21) then raise exception 'bad_rounds'; end if;
   delete from room_secrets s
   where s.created_at < now() - interval '2 days' or not exists (select 1 from rooms r where r.code = s.code);
+  delete from room_photos where created_at < now() - interval '1 day';
   loop
     v_code := mg_codegen();
     exit when not exists (select 1 from rooms where code = v_code)
@@ -426,7 +440,8 @@ begin
   select sits->>p_half into v_sit from room_secrets where code = p_code;
   if v_sit is null then raise exception 'bad_choice'; end if;
   update room_secrets set plays = '{}', owners = '[]' where code = p_code;
-  d := d || jsonb_build_object('phase', 'picking', 'situation', v_sit, 'submitted', '{}'::jsonb);
+  d := d || jsonb_build_object('phase', 'picking', 'situation', v_sit, 'submitted', '{}'::jsonb,
+                               'ownSit', false, 'ratings', '{}'::jsonb);
   update rooms set data = d where code = p_code;
   perform mg_settle(p_code);
   return (select data from rooms where code = p_code);
@@ -463,6 +478,89 @@ begin
   update rooms set data = d where code = p_code;
   perform mg_settle(p_code);
   return (select data from rooms where code = p_code);
+end $$;
+
+-- Читающий разыгрывает свою ситуацию вместо предложенных
+create or replace function public.mg_choose_own(p_code text, p_token text, p_text text)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare d jsonb; v_idx int; v_sit text := regexp_replace(trim(coalesce(p_text, '')), '\s+', ' ', 'g');
+begin
+  d := mg_lock(p_code);
+  v_idx := mg_seat(p_code, p_token);
+  if v_idx is null then raise exception 'not_in_room'; end if;
+  if d->>'phase' <> 'reader' then raise exception 'wrong_phase'; end if;
+  if v_idx <> (d->>'readerIdx')::int then raise exception 'not_reader'; end if;
+  if length(v_sit) < 3 or length(v_sit) > 200 then raise exception 'bad_situation'; end if;
+  update room_secrets set plays = '{}', owners = '[]' where code = p_code;
+  d := d || jsonb_build_object('phase', 'picking', 'situation', v_sit, 'submitted', '{}'::jsonb,
+                               'ownSit', true, 'ratings', '{}'::jsonb);
+  update rooms set data = d where code = p_code;
+  perform mg_settle(p_code);
+  return (select data from rooms where code = p_code);
+end $$;
+
+-- Оценка своей ситуации читающего: 1–5 звёзд, только для интереса — в очки не идёт
+create or replace function public.mg_rate(p_code text, p_token text, p_stars int)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare d jsonb; v_idx int;
+begin
+  d := mg_lock(p_code);
+  v_idx := mg_seat(p_code, p_token);
+  if v_idx is null then raise exception 'not_in_room'; end if;
+  if d->>'phase' not in ('judging', 'result') or not coalesce((d->>'ownSit')::boolean, false) then
+    raise exception 'wrong_phase';
+  end if;
+  if v_idx = (d->>'readerIdx')::int then raise exception 'is_reader'; end if;
+  if not (v_idx = any(mg_active(d))) then raise exception 'not_playing'; end if;
+  if p_stars is null or p_stars not between 1 and 5 then raise exception 'bad_stars'; end if;
+  d := jsonb_set(d, '{ratings}', coalesce(d->'ratings', '{}'::jsonb) || jsonb_build_object(v_idx::text, p_stars));
+  update rooms set data = d where code = p_code;
+  return d;
+end $$;
+
+-- Фото с камеры вместо мема. Картинка лежит в room_photos, а в комнате —
+-- только ссылка на неё; рука игрока не меняется
+create or replace function public.mg_play_photo(p_code text, p_token text, p_image text)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare d jsonb; s room_secrets; v_idx int; v_id text; v_card jsonb;
+begin
+  d := mg_lock(p_code);
+  select * into s from room_secrets where code = p_code;
+  v_idx := mg_seat(p_code, p_token);
+  if v_idx is null then raise exception 'not_in_room'; end if;
+  if d->>'phase' <> 'picking' then raise exception 'wrong_phase'; end if;
+  if v_idx = (d->>'readerIdx')::int then raise exception 'is_reader'; end if;
+  if not (v_idx = any(mg_active(d))) then raise exception 'not_playing'; end if;
+  if s.plays ? (v_idx::text) then raise exception 'already_played'; end if;
+  if p_image is null or length(p_image) > 400000
+     or p_image !~ '^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$' then
+    raise exception 'bad_photo';
+  end if;
+  v_id := 'ph' || substr(md5(random()::text || clock_timestamp()::text), 1, 16);
+  insert into room_photos (id, code, owner, data) values (v_id, p_code, v_idx, p_image);
+  v_card := jsonb_build_object('id', v_id, 'photo', true, 'title', '');
+  update room_secrets set plays = plays || jsonb_build_object(v_idx::text, v_card) where code = p_code;
+  d := jsonb_set(d, array['submitted', v_idx::text], 'true');
+  update rooms set data = d where code = p_code;
+  perform mg_settle(p_code);
+  return (select data from rooms where code = p_code);
+end $$;
+
+-- Картинка фото: автору — всегда, остальным — когда фото уже на столе
+create or replace function public.mg_photo(p_code text, p_token text, p_id text)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare d jsonb; v_idx int; p room_photos;
+begin
+  select data into d from rooms where code = upper(p_code);
+  v_idx := mg_seat(upper(p_code), p_token);
+  if d is null or v_idx is null then raise exception 'not_in_room'; end if;
+  select * into p from room_photos where id = p_id and code = upper(p_code);
+  if p.id is null then raise exception 'photo_gone'; end if;
+  if p.owner <> v_idx and not exists (
+       select 1 from jsonb_array_elements(coalesce(d->'tableCards', '[]'::jsonb)) c where c->>'id' = p_id) then
+    raise exception 'photo_gone';
+  end if;
+  return jsonb_build_object('id', p.id, 'data', p.data);
 end $$;
 
 create or replace function public.mg_judge(p_code text, p_token text, p_pos int)
@@ -537,5 +635,7 @@ grant execute on function
   public.mg_version(), public.is_admin(),
   public.mg_create(text, text, int, int), public.mg_join(text, text, text), public.mg_view(text, text),
   public.mg_start(text, text), public.mg_choose(text, text, int), public.mg_play(text, text, int),
-  public.mg_judge(text, text, int), public.mg_next(text, text), public.mg_leave(text, text)
+  public.mg_judge(text, text, int), public.mg_next(text, text), public.mg_leave(text, text),
+  public.mg_choose_own(text, text, text), public.mg_rate(text, text, int),
+  public.mg_play_photo(text, text, text), public.mg_photo(text, text, text)
 to anon, authenticated;

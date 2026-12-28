@@ -31,6 +31,12 @@ bindActions({
   // раунд
   readerTap: C.readerTap,
   openHandCard: C.openHandCard,
+  ownSitOpen: C.ownSitOpen,
+  ownSitClose: C.ownSitClose,
+  ownSitSubmit: C.ownSitSubmit,
+  rateSit: C.rateSit,
+  takePhoto: C.takePhoto,
+  openPhotoCard: C.openPhotoCard,
   submitMeme: C.submitMeme,
   revealCards: C.revealCards,
   openTableCard: C.openTableCard,
@@ -54,6 +60,8 @@ bindActions({
 });
 
 softenBrokenImages('img.meme-img');
+$('photo-input').addEventListener('change', e => C.photoPicked(e.target));
+$('own-sit-text').addEventListener('input', C.ownSitInput);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLb(); });
 window.addEventListener('resize', scaleTagline);
 
