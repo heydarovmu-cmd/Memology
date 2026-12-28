@@ -41,7 +41,10 @@ test('своя ситуация читающего и оценка звёзда�
   // Пока судья выбирает — оценивают
   await a.waitScreen('screen-waiting-judge');
   await a.page.waitForSelector('#wj-rating:not([hidden]) .sr-star');
+  const icons = await a.page.$$eval('#wj-rating .sr-star', bs => bs.map(b => b.textContent));
+  assert.deepEqual(icons, ['💩', '💩', '💩⭐', '⭐', '⭐'], '1–2 какашки, 3 — пополам, 4–5 звёзды');
   await a.page.locator('#wj-rating .sr-star').nth(3).click();               // 4 звезды
+  await a.page.waitForFunction(() => document.querySelectorAll('#wj-rating .sr-star.on').length === 1);
   await g.waitFor(() => g.room().ratings?.[a.idx] === 4, 'оценка A');
   await b.page.waitForSelector('#wj-rating .sr-star');
   await b.page.locator('#wj-rating .sr-star').nth(1).click();               // 2 звезды

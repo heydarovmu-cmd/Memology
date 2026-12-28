@@ -230,7 +230,8 @@ export async function rateSit(el) {
   const stars = Number(el.dataset.stars);
   const room = S.room;
   if (!room?.ownSit || !['judging', 'result'].includes(room.phase) || amReader()) return;
-  el.parentElement.querySelectorAll('.sr-star').forEach((b, i) => b.classList.toggle('on', i < stars));
+  el.parentElement.classList.add('rated');
+  el.parentElement.querySelectorAll('.sr-star').forEach((b, i) => b.classList.toggle('on', i + 1 === stars));
   try { await act((code, token) => api.rate(code, token, stars)); }
   catch (e) { say(e); }
 }
