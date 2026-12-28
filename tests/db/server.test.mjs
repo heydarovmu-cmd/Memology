@@ -312,13 +312,13 @@ test('своя ситуация читающего и оценка звёзда�
   await rejects(db.rpc('mg_rate', { p_code: g.code, p_token: g.t[other[0]], p_stars: 5 }), /wrong_phase/);
   for (const i of other) await db.rpc('mg_play', { p_code: g.code, p_token: g.t[i], p_index: 0 });
   assert.equal((await room(g.code)).phase, 'judging');
-  d = await db.rpc('mg_rate', { p_code: g.code, p_token: g.t[other[0]], p_stars: 4 });
-  d = await db.rpc('mg_rate', { p_code: g.code, p_token: g.t[other[0]], p_stars: 5 });   // можно передумать
-  await rejects(db.rpc('mg_rate', { p_code: g.code, p_token: g.t[r], p_stars: 5 }), /is_reader/);
-  for (const s of [0, 6]) await rejects(db.rpc('mg_rate', { p_code: g.code, p_token: g.t[other[1]], p_stars: s }), /bad_stars/);
+  d = await db.rpc('mg_rate', { p_code: g.code, p_token: g.t[other[0]], p_stars: 2 });
+  d = await db.rpc('mg_rate', { p_code: g.code, p_token: g.t[other[0]], p_stars: 3 });   // можно передумать
+  await rejects(db.rpc('mg_rate', { p_code: g.code, p_token: g.t[r], p_stars: 3 }), /is_reader/);
+  for (const s of [0, 4, 5]) await rejects(db.rpc('mg_rate', { p_code: g.code, p_token: g.t[other[1]], p_stars: s }), /bad_stars/);
   await db.rpc('mg_judge', { p_code: g.code, p_token: g.t[r], p_pos: 0 });
-  d = await db.rpc('mg_rate', { p_code: g.code, p_token: g.t[other[1]], p_stars: 3 });
-  assert.deepEqual(d.ratings, { [other[0]]: 5, [other[1]]: 3 });
+  d = await db.rpc('mg_rate', { p_code: g.code, p_token: g.t[other[1]], p_stars: 1 });
+  assert.deepEqual(d.ratings, { [other[0]]: 3, [other[1]]: 1 });
   // Оценки не влияют на очки
   const scores = Object.values(d.players).map(p => p.score).reduce((a, b) => a + b, 0);
   assert.equal(scores, 1);
@@ -328,7 +328,7 @@ test('своя ситуация читающего и оценка звёзда�
   assert.deepEqual(d.ratings, {});
   d = await round(g);
   assert.equal(d.ownSit, false);
-  await rejects(db.rpc('mg_rate', { p_code: g.code, p_token: g.t[0] === g.t[d.readerIdx] ? g.t[1] : g.t[0], p_stars: 5 }), /wrong_phase/);
+  await rejects(db.rpc('mg_rate', { p_code: g.code, p_token: g.t[0] === g.t[d.readerIdx] ? g.t[1] : g.t[0], p_stars: 3 }), /wrong_phase/);
 });
 
 test('фото вместо мема: видно автору, остальным — только на столе; рука не тратится', async () => {

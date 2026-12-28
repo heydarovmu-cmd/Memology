@@ -499,7 +499,7 @@ begin
   return (select data from rooms where code = p_code);
 end $$;
 
--- Оценка своей ситуации читающего: 1–5 звёзд, только для интереса — в очки не идёт
+-- Оценка своей ситуации читающего: 1 💩, 2 — пополам, 3 ⭐; только для интереса — в очки не идёт
 create or replace function public.mg_rate(p_code text, p_token text, p_stars int)
 returns jsonb language plpgsql volatile security definer set search_path = public as $$
 declare d jsonb; v_idx int;
@@ -512,7 +512,7 @@ begin
   end if;
   if v_idx = (d->>'readerIdx')::int then raise exception 'is_reader'; end if;
   if not (v_idx = any(mg_active(d))) then raise exception 'not_playing'; end if;
-  if p_stars is null or p_stars not between 1 and 5 then raise exception 'bad_stars'; end if;
+  if p_stars is null or p_stars not between 1 and 3 then raise exception 'bad_stars'; end if;
   d := jsonb_set(d, '{ratings}', coalesce(d->'ratings', '{}'::jsonb) || jsonb_build_object(v_idx::text, p_stars));
   update rooms set data = d where code = p_code;
   return d;

@@ -353,10 +353,17 @@ input[type=text]:focus,textarea:focus{box-shadow:0 0 0 3px var(--blue-s)}
 .sit-rating[hidden]{display:none}
 .sr-kicker{font-family:var(--hand);color:var(--accent);font-size:.95rem}
 .sr-text{font-size:.9rem;line-height:1.45;margin:4px 0 8px}
-.sr-stars{display:flex;justify-content:center;gap:4px}
-.sr-star{background:none;border:none;font-size:2rem;line-height:1;cursor:pointer;color:#D0D4E2;padding:2px 3px;transition:transform .12s,color .12s}
-.sr-star.on{color:#F5B301}
+.sr-stars{display:flex;justify-content:center;gap:6px}
+.sr-star{background:none;border:2px solid transparent;border-radius:50%;font-size:1.9rem;line-height:1;cursor:pointer;padding:4px;width:52px;height:52px;display:flex;align-items:center;justify-content:center;transition:transform .12s,filter .12s,opacity .12s}
+.sr-stars.rated .sr-star{filter:grayscale(1);opacity:.4}
+.sr-stars.rated .sr-star.on{filter:none;opacity:1;transform:scale(1.18);border-color:var(--ink);background:var(--hl)}
 .sr-star:active{transform:scale(1.25)}
+/* пополам: левая половина — какашка, правая — звезда */
+.sr-half{position:relative;display:inline-block;width:1.2em;height:1.2em}
+.sr-half span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.sr-half span:first-child{clip-path:inset(0 50% 0 0)}
+.sr-half span:last-child{clip-path:inset(0 0 0 50%)}
+.sr-avg .sr-half{width:1.25em;height:1em;vertical-align:-.15em}
 .sr-avg{color:var(--muted);font-size:.8rem;margin-top:6px}
 .sr-avg strong{color:var(--ink)}
 
