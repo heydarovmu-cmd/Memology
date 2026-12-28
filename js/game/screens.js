@@ -246,10 +246,10 @@ export function renderWaitingJudge(room) {
 }
 
 // ── Оценка своей ситуации (только для интереса, в очки не идёт) ──
-// 1–2 — какашка, 3 — пополам какашка и звезда, 4–5 — звезда
+// 1 — какашка, 2 — пополам какашка и звезда, 3 — звезда
 const HALF = '<span class="sr-half" aria-hidden="true"><span>💩</span><span>⭐</span></span>';
-export const RATING_ICONS = ['💩', '💩', HALF, '⭐', '⭐'];
-const ratingIcon = avg => RATING_ICONS[Math.min(4, Math.max(0, Math.round(avg) - 1))];
+export const RATING_ICONS = ['💩', HALF, '⭐'];
+const ratingIcon = avg => RATING_ICONS[Math.min(2, Math.max(0, Math.round(avg) - 1))];
 
 export function renderRating(id, room) {
   const box = $(id);
@@ -265,7 +265,7 @@ export function renderRating(id, room) {
     ? `Оценка: <strong>${ratingIcon(avg)} ${avg.toFixed(1).replace('.', ',')}</strong> · ${ratings.length} из ${voters}`
     : (isReader ? 'Игроки ещё оценивают твою ситуацию' : 'Ещё никто не оценил');
   const stars = isReader ? '' : `<div class="sr-stars${mine ? ' rated' : ''}" role="group" aria-label="Оценка ситуации">${RATING_ICONS.map((icon, i) =>
-    `<button class="sr-star${i + 1 === mine ? ' on' : ''}" data-action="rateSit" data-stars="${i + 1}" aria-label="${i + 1} из 5">${icon}</button>`).join('')}</div>`;
+    `<button class="sr-star${i + 1 === mine ? ' on' : ''}" data-action="rateSit" data-stars="${i + 1}" aria-label="${i + 1} из 3">${icon}</button>`).join('')}</div>`;
   box.innerHTML = `
     <div class="sr-kicker">${isReader ? '✍️ Твоя ситуация' : `✍️ Оцени ситуацию — ${esc(nameOf(room, room.readerIdx))}`}</div>
     <div class="sr-text">«${esc(room.situation || '')}»</div>

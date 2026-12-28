@@ -17,7 +17,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 const others = g => g.active().filter(p => p.idx !== g.room().readerIdx);
 const reader = g => g.byIdx(g.room().readerIdx);
 
-test('своя ситуация читающего и оценка звёздами (в очки не идёт)', () => withGame({}, async g => {
+test('своя ситуация читающего и оценка 💩 / пополам / ⭐ (в очки не идёт)', () => withGame({}, async g => {
   const host = await g.setup(4, { rounds: 5 });
   await g.start(host);
   const r = reader(g);
@@ -42,25 +42,25 @@ test('своя ситуация читающего и оценка звёзда�
   await a.waitScreen('screen-waiting-judge');
   await a.page.waitForSelector('#wj-rating:not([hidden]) .sr-star');
   const icons = await a.page.$$eval('#wj-rating .sr-star', bs => bs.map(b => b.textContent));
-  assert.deepEqual(icons, ['💩', '💩', '💩⭐', '⭐', '⭐'], '1–2 какашки, 3 — пополам, 4–5 звёзды');
-  await a.page.locator('#wj-rating .sr-star').nth(3).click();               // 4 звезды
+  assert.deepEqual(icons, ['💩', '💩⭐', '⭐'], '1 — какашка, 2 — пополам, 3 — звезда');
+  await a.page.locator('#wj-rating .sr-star').nth(2).click();               // ⭐ = 3
   await a.page.waitForFunction(() => document.querySelectorAll('#wj-rating .sr-star.on').length === 1);
-  await g.waitFor(() => g.room().ratings?.[a.idx] === 4, 'оценка A');
+  await g.waitFor(() => g.room().ratings?.[a.idx] === 3, 'оценка A');
   await b.page.waitForSelector('#wj-rating .sr-star');
-  await b.page.locator('#wj-rating .sr-star').nth(1).click();               // 2 звезды
-  await g.waitFor(() => g.room().ratings?.[b.idx] === 2, 'оценка B');
+  await b.page.locator('#wj-rating .sr-star').nth(0).click();               // 💩 = 1
+  await g.waitFor(() => g.room().ratings?.[b.idx] === 1, 'оценка B');
 
   await r.judge(0);
   await g.waitFor(() => g.room().phase === 'result', 'result');
   // Читающий видит среднюю оценку, звёзд для себя — нет
   await r.waitScreen('screen-result');
-  await r.page.waitForFunction(() => /3,0/.test(document.getElementById('result-rating').textContent));
+  await r.page.waitForFunction(() => /2,0/.test(document.getElementById('result-rating').textContent));
   assert.equal(await r.page.locator('#result-rating .sr-star').count(), 0);
   // Третий игрок оценивает уже на итоге раунда
   await c.waitScreen('screen-result');
-  await c.page.locator('#result-rating .sr-star').nth(4).click();
-  await g.waitFor(() => g.room().ratings?.[c.idx] === 5, 'оценка C');
-  await r.page.waitForFunction(() => /3,7.*3 из 3/s.test(document.getElementById('result-rating').textContent));
+  await c.page.locator('#result-rating .sr-star').nth(2).click();
+  await g.waitFor(() => g.room().ratings?.[c.idx] === 3, 'оценка C');
+  await r.page.waitForFunction(() => /2,3.*3 из 3/s.test(document.getElementById('result-rating').textContent));
   const total = Object.values(g.room().players).reduce((s, p) => s + p.score, 0);
   assert.equal(total, 1, 'оценки не дают очков');
 
