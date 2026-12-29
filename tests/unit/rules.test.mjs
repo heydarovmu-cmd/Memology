@@ -41,7 +41,6 @@ test('итог: ничья среди активных, ушедший не по
 test('подпись раунда и доп. раунды', () => {
   assert.equal(R.roundText(room()), 'РАУНД 2/5');
   assert.equal(R.roundText(room({ currentRound: 7 })), 'ДОП. РАУНД 2');
-  assert.equal(R.roundText(room({ rounds: R.INFINITE })), 'РАУНД 2/∞');
 });
 
 test('слова «очко/очка/очков»', () => {

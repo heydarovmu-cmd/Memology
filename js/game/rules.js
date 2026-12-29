@@ -11,10 +11,6 @@
 //   tableCards   мемы на столе; авторы (playerIdx) появляются после голосования
 //   deckCount    сколько карт осталось в колоде
 
-import { GAME } from '../config.js';
-
-export const INFINITE = GAME.infiniteRounds;
-
 // Все занятые места (без пустых) по порядку
 export const seats = room =>
   Object.values(room?.players || {}).filter(p => p && typeof p === 'object').sort((a, b) => a.idx - b.idx);
@@ -61,21 +57,19 @@ export function verdict(room) {
   const pool = activePlayers(room).length ? activePlayers(room) : standings(room);
   const top = leaders(pool);
   const score = top[0]?.score || 0;
-  const extra = room.rounds !== INFINITE && (room.currentRound || 1) > room.rounds;
+  const extra = (room.currentRound || 1) > room.rounds;
   return { winners: top, score, extra, tie: top.length > 1 };
 }
 
-export const roundsLabel = r => (r === INFINITE ? '∞' : r);
-
 // Итог последнего раунда без ничьей: дальше — финал
-export const isFinalResult = room => room.phase === 'result' && room.rounds !== INFINITE
+export const isFinalResult = room => room.phase === 'result'
   && (room.currentRound || 1) >= room.rounds && !room.tiebreak;
 
 // После ничьей играются дополнительные раунды — «РАУНД 7/5» выглядел бы странно
 export function roundText(room) {
   const r = room.currentRound || 1, total = room.rounds;
-  if (total !== INFINITE && r > total) return `ДОП. РАУНД ${r - total}`;
-  return `РАУНД ${r}/${roundsLabel(total)}`;
+  if (r > total) return `ДОП. РАУНД ${r - total}`;
+  return `РАУНД ${r}/${total}`;
 }
 
 export function pointsWord(n) {

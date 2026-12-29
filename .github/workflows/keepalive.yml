@@ -1,8 +1,11 @@
 name: Keep Supabase awake
 
+# Бесплатный проект Supabase засыпает без активности. Чтения раз в три дня
+# не хватало, поэтому раз в день делаем настоящую запись: mg_ping обновляет
+# отметку в таблице heartbeat.
 on:
   schedule:
-    - cron: '0 6 */3 * *'
+    - cron: '17 5 * * *'
   workflow_dispatch:
 
 jobs:
@@ -17,9 +20,10 @@ jobs:
           URL=$(echo "$RAW_URL" | tr -d '[:space:]')
           URL="${URL%/}"
           KEY=$(echo "$RAW_KEY" | tr -d '[:space:]')
-          CODE=$(curl -s -o /tmp/body.txt -w '%{http_code}' \
-            "$URL/rest/v1/situations?select=id&limit=1" \
-            -H "apikey: $KEY")
+          CODE=$(curl -s -o /tmp/body.txt -w '%{http_code}' -X POST \
+            "$URL/rest/v1/rpc/mg_ping" \
+            -H "apikey: $KEY" \
+            -H "Content-Type: application/json" -d '{}')
           echo "HTTP $CODE"
           cat /tmp/body.txt
           [ "$CODE" = "200" ] || exit 1

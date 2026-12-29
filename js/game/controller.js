@@ -94,7 +94,6 @@ export async function restoreSession() {
     const room = await api.fetchRoom(s.code);
     const me = room?.players?.[view.idx];
     if (!room || room.phase === 'end' || !me || me.left || !inGame(room, view.idx)) throw new Error('gone');
-    S.view = view;
     enterRoom(s.code, view.idx, s.name, room);
     toast(`С возвращением, ${s.name}!`, 2400);
     return true;

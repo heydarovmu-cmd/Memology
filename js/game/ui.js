@@ -75,7 +75,7 @@ export function hydratePhotos(root = document) {
     img.dataset.ready = '1';
     const id = img.dataset.photo;
     photoSrc(id).then(src => { if (img.dataset.photo === id) img.src = src; })
-      .catch(() => { delete img.dataset.ready; });
+      .catch(() => { /* фото уже удалено — остаётся заглушка */ });
   });
 }
 
