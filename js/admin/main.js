@@ -1,7 +1,8 @@
 // Админка: мемы, ситуации и предложения игроков.
 import { $, esc, toast as baseToast, bindActions, softenBrokenImages } from '../shared/dom.js';
 import { SUPABASE } from '../config.js';
-import { parseCSV, extractSituations, ocrLines, normalize, titleFromFile, storageName } from './import.js';
+import { parseCSV, extractSituations, ocrLines, normalize, titleFromFile, storageName,
+         needsJpeg, jpegName, isRiskyImage, urlExt, MAX_IMAGE_SIDE } from './import.js';
 import { signIn, signOut, accessToken, currentUser, markAdminDevice } from './auth.js';
 import { setupSQL, SQL_VERSION } from './sql.js';
 
@@ -149,6 +150,41 @@ function renderMemes(list) {
     </div>`).join('');
 }
 
+// ── Подготовка картинки ────────────────────────────────
+// Фото с айфона приходит в HEIC. Safari его понимает, остальные браузеры нет,
+// поэтому переводим в JPEG здесь же, до отправки в хранилище.
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('браузер не смог открыть файл')); };
+    img.src = url;
+  });
+}
+
+async function prepareImage(file) {
+  if (file.type === 'image/gif') return file;      // анимацию трогать нельзя
+
+  const img = await loadImage(file);
+  const w0 = img.naturalWidth, h0 = img.naturalHeight;
+  if (!w0 || !h0) throw new Error('пустая картинка');
+  if (!needsJpeg(file.type, Math.max(w0, h0))) return file;
+
+  const k = Math.min(1, MAX_IMAGE_SIDE / Math.max(w0, h0));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(w0 * k);
+  canvas.height = Math.round(h0 * k);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';                      // прозрачность иначе станет чёрной
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+  const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.9));
+  if (!blob) throw new Error('не удалось перевести в JPEG');
+  return new File([blob], jpegName(file.name), { type: 'image/jpeg' });
+}
+
 async function uploadMemes(input) {
   const files = Array.from(input.files);
   if (!files.length) return;
@@ -160,7 +196,8 @@ async function uploadMemes(input) {
   let done = 0;
   for (const file of files) {
     try {
-      const url = await storageUpload(storageName(file.name), file);
+      const prepared = await prepareImage(file);
+      const url = await storageUpload(storageName(prepared.name), prepared);
       // Введённое название относится к единственному файлу
       const title = (files.length === 1 && typed) || titleFromFile(file.name);
       await api('memes', { method: 'POST', body: JSON.stringify({ title, image_url: url, active: true }) });
@@ -175,6 +212,70 @@ async function uploadMemes(input) {
   if (done && files.length === 1) $('meme-title-input').value = '';
   toast(`Загружено ${done}/${files.length} мемов${done === files.length ? ' ✓' : ''}`, done === files.length ? 'success' : 'error');
   await loadAll();
+}
+
+// ── Проверка картинок ──────────────────────────────────
+// Проверка идёт в браузере админа. Safari показывает HEIC, поэтому одной
+// удачной загрузки мало — формат смотрим отдельно, по расширению ссылки.
+function testImage(url, ms = 15000) {
+  return new Promise(resolve => {
+    const img = new Image();
+    let settled = false;
+    const finish = v => { if (!settled) { settled = true; clearTimeout(timer); resolve(v); } };
+    const timer = setTimeout(() => finish(false), ms);
+    img.onload = () => finish(img.naturalWidth > 0);
+    img.onerror = () => finish(false);
+    img.src = url;
+  });
+}
+
+function checkRow(m, cls, tag) {
+  return `
+    <div class="chk-row">
+      <img class="chk-thumb admin-meme" src="${esc(m.image_url)}" alt="" loading="lazy">
+      <div class="chk-name">${esc(m.title || 'без названия')}<span>.${esc(urlExt(m.image_url) || 'без расширения')}</span></div>
+      <span class="chk-tag ${cls}">${tag}</span>
+      <button class="meme-del-btn" data-action="deleteMeme" data-id="${m.id}" title="Удалить">🗑</button>
+    </div>`;
+}
+
+async function checkImages() {
+  const box = $('check-results');
+  if (!memes.length) { toast('Сначала загрузи мемы'); return; }
+  box.hidden = false;
+
+  const broken = [], risky = [];
+  let checked = 0;
+  // Пятёрками: по одной долго, все разом браузер не вытянет
+  for (let i = 0; i < memes.length; i += 5) {
+    const chunk = memes.slice(i, i + 5);
+    const results = await Promise.all(chunk.map(m => testImage(m.image_url)));
+    chunk.forEach((m, k) => {
+      if (!results[k]) broken.push(m);
+      else if (isRiskyImage(m.image_url)) risky.push(m);
+    });
+    checked += chunk.length;
+    box.innerHTML = `<div class="chk-note">Проверяю ${checked} из ${memes.length}…</div>`;
+  }
+
+  if (!broken.length && !risky.length) {
+    box.innerHTML = `<span class="chk-tag chk-ok">Всё в порядке</span>
+      <div class="chk-note">Проверено мемов: ${memes.length}. Все картинки открываются и лежат в понятном всем формате.</div>`;
+    return;
+  }
+
+  let html = '';
+  if (broken.length) {
+    html += `<span class="chk-tag chk-bad">Не открываются: ${broken.length}</span>
+      <div class="chk-note">В игре вместо них пустая карточка. Удали и залей заново.</div>`;
+    html += broken.map(m => checkRow(m, 'chk-bad', 'битый')).join('');
+  }
+  if (risky.length) {
+    html += `<span class="chk-tag chk-risk chk-gap">Формат не для всех: ${risky.length}</span>
+      <div class="chk-note">Здесь они видны, потому что этот браузер такой формат понимает. На Android и в Chrome карточки будут пустыми. Удали и залей заново — загрузка теперь сама переводит в JPEG.</div>`;
+    html += risky.map(m => checkRow(m, 'chk-risk', 'не везде')).join('');
+  }
+  box.innerHTML = html;   // пустые картинки подсветит общий обработчик ошибок
 }
 
 async function toggleMeme(el) {
@@ -474,6 +575,7 @@ bindActions({
   copySQL: () => copy($('sql-code').textContent),
   copySetupSQL: () => copy($('setup-sql').textContent),
   pickMemeFiles: () => $('meme-file-input').click(),
+  checkImages,
   pickExcel: () => $('excel-input').click(),
   pickPhoto: () => $('photo-sit-input').click(),
   toggleMeme, deleteMeme,
