@@ -157,3 +157,16 @@ label.config-label{display:block}
 .account + .status-chip{margin-left:0}
 .account-email{font-size:.8rem;color:var(--muted)}
 .admin-tools{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-bottom:16px}
+
+/* Проверка картинок */
+.chk-box{background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin:10px 0;font-size:.85rem;line-height:1.6}
+.chk-note{color:var(--muted);font-size:.78rem;margin:6px 0 4px}
+.chk-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--border)}
+.chk-thumb{width:44px;height:34px;object-fit:cover;border-radius:6px;background:var(--card);flex-shrink:0}
+.chk-name{flex:1;font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chk-name span{display:block;font-size:.68rem;color:var(--muted)}
+.chk-tag{display:inline-block;font-size:.62rem;font-weight:900;letter-spacing:.5px;text-transform:uppercase;padding:2px 9px;border-radius:50px;white-space:nowrap}
+.chk-gap{margin-top:14px}
+.chk-bad{background:rgba(255,61,107,.14);color:var(--accent);border:1px solid rgba(255,61,107,.3)}
+.chk-risk{background:rgba(255,204,0,.12);color:var(--accent2);border:1px solid rgba(255,204,0,.3)}
+.chk-ok{background:rgba(0,201,122,.12);color:var(--green);border:1px solid rgba(0,201,122,.3)}

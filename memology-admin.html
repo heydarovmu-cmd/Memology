@@ -79,6 +79,7 @@
       <div class="panel-title">
         🖼️ Мемы
         <span class="panel-count" id="meme-count">0</span>
+        <button class="btn btn-secondary btn-head" data-action="checkImages">🔍 Проверить</button>
         <button class="btn btn-green btn-head" data-action="pickMemeFiles">+ Загрузить</button>
         <input type="file" id="meme-file-input" accept="image/*" multiple hidden>
       </div>
@@ -86,7 +87,8 @@
       <div class="meme-title-row">
         <input type="text" id="meme-title-input" placeholder="Название (если загружаешь один мем)...">
       </div>
-      <p class="hint">Без названия берётся имя файла. Можно загрузить сразу много.</p>
+      <p class="hint">Без названия берётся имя файла. Можно загрузить сразу много. Фото с телефона переводятся в JPEG автоматически.</p>
+      <div class="chk-box" id="check-results" hidden></div>
       <div class="meme-grid" id="meme-grid"><div class="empty-note wide">Загрузка...</div></div>
     </section>
 

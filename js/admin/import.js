@@ -79,3 +79,32 @@ export const titleFromFile = name => name.replace(/\.[^.]+$/, '').replace(/[_-]+
 
 // Имя файла в хранилище: только безопасные символы
 export const storageName = name => `${Date.now()}_${name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+
+// ── Форматы картинок ───────────────────────────────────
+// Эти три показывают одинаково все браузеры
+export const SAFE_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+// А эти открывает не каждый: HEIC с айфона виден в Safari,
+// но на Android и в Chrome вместо мема будет пустая карточка
+export const RISKY_EXT = ['heic', 'heif', 'tif', 'tiff', 'bmp', 'avif'];
+
+export const MAX_IMAGE_SIDE = 1600;
+
+// Расширение из ссылки на файл в хранилище
+export function urlExt(url) {
+  const m = String(url || '').split('?')[0].match(/\.([a-zA-Z0-9]+)$/);
+  return m ? m[1].toLowerCase() : '';
+}
+
+// Формат, который увидят не все
+export const isRiskyImage = url => RISKY_EXT.includes(urlExt(url));
+
+// Переводить ли в JPEG перед загрузкой
+export function needsJpeg(type, side) {
+  const t = String(type || '').toLowerCase();
+  if (t === 'image/gif') return false;              // иначе потеряем анимацию
+  return !SAFE_IMAGE_TYPES.includes(t) || side > MAX_IMAGE_SIDE;
+}
+
+// Имя файла после перевода в JPEG
+export const jpegName = name => `${name.replace(/\.[^.]+$/, '')}.jpg`;
